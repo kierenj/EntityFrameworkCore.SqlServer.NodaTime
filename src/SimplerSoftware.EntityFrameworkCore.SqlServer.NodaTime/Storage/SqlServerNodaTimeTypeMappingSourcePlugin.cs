@@ -56,13 +56,18 @@ namespace SimplerSoftware.EntityFrameworkCore.SqlServer.NodaTime.Storage
             var storeTypeName = mappingInfo.StoreTypeName;
             var storeTypeNameBase = mappingInfo.StoreTypeNameBase;
 
+            // Every store type registered by this plugin (datetime2, datetime, smalldatetime,
+            // datetimeoffset, date, time) is also used by built-in .NET types
+            // (DateTime, DateTimeOffset, DateOnly, TimeOnly, TimeSpan). Without a CLR type the
+            // plugin cannot disambiguate, so return null and let EF Core fall back to its
+            // built-in mapping rather than incorrectly applying a NodaTime mapping. See #52.
+            if (clrType == null)
+                return null;
+
             if (storeTypeName != null)
             {
                 if (StoreTypeMappings.TryGetValue(storeTypeName, out var mappings))
                 {
-                    if (clrType == null)
-                        return mappings[0];
-
                     foreach (var m in mappings)
                         if (m.ClrType == clrType)
                             return m;
@@ -72,9 +77,6 @@ namespace SimplerSoftware.EntityFrameworkCore.SqlServer.NodaTime.Storage
 
                 if (StoreTypeMappings.TryGetValue(storeTypeNameBase!, out mappings))
                 {
-                    if (clrType == null)
-                        return mappings[0].Clone(mappingInfo);
-
                     foreach (var m in mappings)
                         if (m.ClrType == clrType)
                             return m.Clone(mappingInfo);
@@ -83,7 +85,7 @@ namespace SimplerSoftware.EntityFrameworkCore.SqlServer.NodaTime.Storage
                 }
             }
 
-            if (clrType == null || !ClrTypeMappings.TryGetValue(clrType, out var mapping))
+            if (!ClrTypeMappings.TryGetValue(clrType, out var mapping))
                 return null;
 
             // TODO: Cache size/precision/scale mappings?
